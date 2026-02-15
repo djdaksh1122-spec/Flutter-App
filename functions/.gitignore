@@ -1,0 +1,40 @@
+# Build outputs
+node_modules/
+dist/
+lib/
+*.js
+*.d.ts
+
+# Environment variables and secrets (CRITICAL)
+.env
+.env.local
+.env.*.local
+.runtimeconfig.json
+.firebaserc
+
+# Logs
+*.log
+firebase-debug.log
+firebase-functions-debug.log
+
+# IDE
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Credentials (should NEVER be here, but extra safety)
+*.pem
+*.p12
+*.pkcs12
+serviceAccount*.json
+firebase-service-account*.json
+*credentials*.json
+*secret*.json
+google-service*.json
+
+# Testing
+coverage/
+.nyc_output/
+

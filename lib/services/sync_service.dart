@@ -20,14 +20,20 @@ class SyncService extends ChangeNotifier {
   SyncService({
     required LocalDatabaseService localDb,
     required ConnectivityService connectivityService,
-  })  : _localDb = localDb,
-        _connectivityService = connectivityService {
+  }) : _localDb = localDb,
+       _connectivityService = connectivityService {
     _connectivityService.addListener(_onConnectivityChanged);
     _updatePendingCount();
+
+    // If app starts while connected, sync immediately (don't wait for a status change).
+    if (!_connectivityService.isOffline && _pendingCount > 0) {
+      // ignore: unawaited_futures
+      syncPendingRecords();
+    }
   }
 
   void _onConnectivityChanged() {
-    if (_connectivityService.isOnline && _pendingCount > 0) {
+    if (!_connectivityService.isOffline && _pendingCount > 0) {
       syncPendingRecords();
     }
   }
@@ -38,7 +44,7 @@ class SyncService extends ChangeNotifier {
   }
 
   Future<void> syncPendingRecords() async {
-    if (_isSyncing || !_connectivityService.isOnline) return;
+    if (_isSyncing || _connectivityService.isOffline) return;
 
     _isSyncing = true;
     notifyListeners();
@@ -47,8 +53,22 @@ class SyncService extends ChangeNotifier {
 
     for (final attendance in pendingRecords) {
       try {
-        await _firestore.collection('attendance').doc(attendance.id).set(attendance.toJson());
-        await _localDb.updateAttendanceSyncStatus(attendance.id, AppConstants.syncCompleted);
+        final existingDoc = await _firestore
+            .collection('attendance')
+            .doc(attendance.id)
+            .get()
+            .timeout(AppConstants.connectionTimeout);
+        if (!existingDoc.exists) {
+          await _firestore
+              .collection('attendance')
+              .doc(attendance.id)
+              .set(attendance.toJson())
+              .timeout(AppConstants.connectionTimeout);
+        }
+        await _localDb.updateAttendanceSyncStatus(
+          attendance.id,
+          AppConstants.syncCompleted,
+        );
       } catch (e) {
         if (kDebugMode) {
           debugPrint('SyncService: Error syncing record ${attendance.id}: $e');

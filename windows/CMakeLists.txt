@@ -6,6 +6,13 @@ project(attendance_sync LANGUAGES CXX)
 # the on-disk name of your application.
 set(BINARY_NAME "attendance_sync")
 
+# Prefer a persistent local Firebase C++ SDK path so Windows builds don't rely
+# on downloading/extracting the SDK into the ephemeral build directory.
+set(_LOCAL_FIREBASE_CPP_SDK "$ENV{USERPROFILE}/.firebase_cpp_sdk/firebase_cpp_sdk_windows")
+if(EXISTS "${_LOCAL_FIREBASE_CPP_SDK}/include/firebase/version.h")
+  set(ENV{FIREBASE_CPP_SDK_DIR} "${_LOCAL_FIREBASE_CPP_SDK}")
+endif()
+
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
 cmake_policy(VERSION 3.14...3.25)

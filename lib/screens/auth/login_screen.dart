@@ -69,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (result.success) {
       Widget destination;
-      if (result.employee?.isAdmin ?? false) {
+      if (authService.canAccessAdminPanel) {
         destination = const AdminDashboardScreen();
       } else {
         destination = const HomeScreen();
@@ -115,7 +115,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     borderRadius: BorderRadius.circular(25),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.2),
+                        color: Colors.black.withOpacity(0.2),
                         blurRadius: 15,
                         offset: const Offset(0, 8),
                       ),
@@ -140,7 +140,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Text(
                   'Sign in to mark your attendance',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
+                    color: Colors.white.withOpacity(0.8),
                     fontSize: 16,
                   ),
                 ),
@@ -154,7 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.1),
+                        color: Colors.black.withOpacity(0.1),
                         blurRadius: 20,
                         offset: const Offset(0, 10),
                       ),
@@ -168,7 +168,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: AppConstants.primaryColor.withValues(alpha: 0.1),
+                            color: AppConstants.primaryColor.withOpacity(0.1),
                             borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Row(
@@ -202,7 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     margin: const EdgeInsets.only(right: 8),
                                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
-                                      color: AppConstants.successColor.withValues(alpha: 0.1),
+                                      color: AppConstants.successColor.withOpacity(0.1),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Text(
@@ -284,7 +284,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
+                    color: Colors.white.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Column(
@@ -321,7 +321,13 @@ class _LoginMethodInfo extends StatelessWidget {
         const SizedBox(width: 12),
         Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
         const Spacer(),
-        Text(example, style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 13)),
+        Text(
+          example,
+          style: TextStyle(
+            color: Colors.white.withOpacity(0.7),
+            fontSize: 13,
+          ),
+        ),
       ],
     );
   }

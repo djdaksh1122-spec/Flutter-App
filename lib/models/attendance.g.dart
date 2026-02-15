@@ -2,6 +2,10 @@
 
 part of 'attendance.dart';
 
+// **************************************************************************
+// TypeAdapterGenerator
+// **************************************************************************
+
 class AttendanceAdapter extends TypeAdapter<Attendance> {
   @override
   final int typeId = 1;

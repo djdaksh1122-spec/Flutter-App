@@ -50,7 +50,9 @@ class _MaterialManagementScreenState extends State<MaterialManagementScreen> {
   @override
   Widget build(BuildContext context) {
     final authService = Provider.of<AuthService>(context);
-    final isAdmin = authService.isAdmin;
+    final canManageMaterials = authService.canManageMaterials;
+    final canRemoveMaterials =
+        authService.currentEmployee?.canRemoveMaterials ?? false;
     
     // Calculate summary
     final issuedMaterials = _materials.where((m) => m.status == 'issued').toList();
@@ -143,7 +145,7 @@ class _MaterialManagementScreenState extends State<MaterialManagementScreen> {
                           itemBuilder: (context, index) {
                             return _MaterialCard(
                               material: _materials[index],
-                              isAdmin: isAdmin,
+                              canRemove: canRemoveMaterials,
                               onUpdate: _loadMaterials,
                             );
                           },
@@ -152,7 +154,7 @@ class _MaterialManagementScreenState extends State<MaterialManagementScreen> {
           ),
         ],
       ),
-      floatingActionButton: isAdmin
+      floatingActionButton: canManageMaterials
           ? FloatingActionButton.extended(
               onPressed: () => _showIssueMaterialSheet(context),
               backgroundColor: AppConstants.primaryColor,
@@ -219,12 +221,12 @@ class _SummaryCard extends StatelessWidget {
 
 class _MaterialCard extends StatelessWidget {
   final MaterialIssue material;
-  final bool isAdmin;
+  final bool canRemove;
   final VoidCallback onUpdate;
 
   const _MaterialCard({
     required this.material,
-    required this.isAdmin,
+    required this.canRemove,
     required this.onUpdate,
   });
 
@@ -234,7 +236,7 @@ class _MaterialCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor: material.category.color.withValues(alpha: 0.2),
+          backgroundColor: material.category.color.withOpacity(0.2),
           child: Icon(material.category.icon, color: material.category.color),
         ),
         title: Text(material.itemName, style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -249,7 +251,7 @@ class _MaterialCard extends StatelessWidget {
         trailing: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: _getStatusColor(material.status).withValues(alpha: 0.2),
+            color: _getStatusColor(material.status).withOpacity(0.2),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Text(
@@ -313,7 +315,7 @@ class _MaterialCard extends StatelessWidget {
                   }
                 },
               ),
-            if (isAdmin)
+            if (canRemove)
               ListTile(
                 leading: const Icon(Icons.delete, color: AppConstants.errorColor),
                 title: const Text('Delete', style: TextStyle(color: AppConstants.errorColor)),

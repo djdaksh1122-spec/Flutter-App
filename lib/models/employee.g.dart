@@ -2,6 +2,10 @@
 
 part of 'employee.dart';
 
+// **************************************************************************
+// TypeAdapterGenerator
+// **************************************************************************
+
 class EmployeeAdapter extends TypeAdapter<Employee> {
   @override
   final int typeId = 0;

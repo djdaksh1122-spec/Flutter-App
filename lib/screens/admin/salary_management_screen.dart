@@ -1,15 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:csv/csv.dart';
-import 'package:open_file/open_file.dart';
 import 'dart:convert';
-import 'dart:html' as html;
-import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../models/salary.dart';
 import '../../models/employee.dart';
 import '../../services/salary_service.dart';
 import '../../utils/constants.dart';
+import '../../utils/file_exporter/file_exporter.dart';
 
 class SalaryManagementScreen extends StatefulWidget {
   const SalaryManagementScreen({super.key});
@@ -63,7 +60,7 @@ class _SalaryManagementScreenState extends State<SalaryManagementScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
+                          color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: DropdownButtonHideUnderline(
@@ -91,7 +88,7 @@ class _SalaryManagementScreenState extends State<SalaryManagementScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
+                          color: Colors.white.withOpacity(0.2),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: DropdownButtonHideUnderline(
@@ -289,7 +286,18 @@ class _SalaryManagementScreenState extends State<SalaryManagementScreen> {
   Future<void> _exportToCSV() async {
     try {
       final List<List<dynamic>> rows = [
-        ['Employee Name', 'Employee ID', 'Basic Salary', 'Present Days', 'Absent Days', 'Late Days', 'Deductions', 'Bonus', 'Net Salary', 'Status'],
+        [
+          'Employee Name',
+          'Employee ID',
+          'Basic Salary',
+          'Present Days',
+          'Absent Days',
+          'Late Days',
+          'Deductions',
+          'Bonus',
+          'Net Salary',
+          'Status',
+        ],
       ];
 
       for (final salary in _salaries) {
@@ -307,17 +315,31 @@ class _SalaryManagementScreenState extends State<SalaryManagementScreen> {
         ]);
       }
 
-      final csv = const ListToCsvConverter().convert(rows);
+      final csvContent = _generateCsv(rows);
       final fileName = 'salary_report_${_selectedMonth}_$_selectedYear.csv';
-      
-      if (kIsWeb) {
-        _downloadFileWeb(csv, fileName, 'text/csv');
-      } else {
-        _showExportResult('CSV export not supported on this platform. Use web version.');
-      }
+
+      await _exportContent(csvContent, fileName, 'text/csv');
     } catch (e) {
       _showExportResult('Export failed: $e');
     }
+  }
+
+  /// Simple CSV generator that works across all platforms without extra APIs.
+  String _generateCsv(List<List<dynamic>> rows) {
+    final buffer = StringBuffer();
+    for (final row in rows) {
+      buffer.writeln(row.map(_escapeCsvValue).join(','));
+    }
+    return buffer.toString();
+  }
+
+  String _escapeCsvValue(dynamic value) {
+    final str = value?.toString() ?? '';
+    if (str.contains('"') || str.contains(',') || str.contains('\n')) {
+      final escaped = str.replaceAll('"', '""');
+      return '"$escaped"';
+    }
+    return str;
   }
 
   Future<void> _exportToText() async {
@@ -348,12 +370,8 @@ class _SalaryManagementScreenState extends State<SalaryManagementScreen> {
       buffer.writeln('TOTAL EMPLOYEES: ${_salaries.length}');
 
       final fileName = 'salary_report_${_selectedMonth}_$_selectedYear.txt';
-      
-      if (kIsWeb) {
-        _downloadFileWeb(buffer.toString(), fileName, 'text/plain');
-      } else {
-        _showExportResult('Text export not supported on this platform.');
-      }
+
+      await _exportContent(buffer.toString(), fileName, 'text/plain');
     } catch (e) {
       _showExportResult('Export failed: $e');
     }
@@ -372,26 +390,30 @@ class _SalaryManagementScreenState extends State<SalaryManagementScreen> {
       final json = const JsonEncoder.withIndent('  ').convert(data);
       final fileName = 'salary_report_${_selectedMonth}_$_selectedYear.json';
 
-      if (kIsWeb) {
-        _downloadFileWeb(json, fileName, 'application/json');
-      } else {
-        _showExportResult('JSON export not supported on this platform.');
-      }
+      await _exportContent(json, fileName, 'application/json');
     } catch (e) {
       _showExportResult('Export failed: $e');
     }
   }
 
-  void _downloadFileWeb(String content, String fileName, String mimeType) {
-    final bytes = utf8.encode(content);
-    final blob = html.Blob([bytes], mimeType);
-    final url = html.Url.createObjectUrlFromBlob(blob);
-    html.AnchorElement(href: url)
-      ..setAttribute('download', fileName)
-      ..click();
-    html.Url.revokeObjectUrl(url);
-    
-    _showExportResult('File downloaded: $fileName');
+  Future<void> _exportContent(String content, String fileName, String mimeType) async {
+    final output = await exportContentToFile(
+      content: content,
+      fileName: fileName,
+      mimeType: mimeType,
+    );
+
+    if (output == null) {
+      _showExportResult('Export failed for $fileName');
+      return;
+    }
+
+    if (output == fileName) {
+      _showExportResult('File downloaded: $fileName');
+      return;
+    }
+
+    _showExportResult('File saved: $output');
   }
 
   void _showExportResult(String message) {
@@ -437,7 +459,7 @@ class _SummaryItem extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 4),
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.15),
+          color: Colors.white.withOpacity(0.15),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Column(
@@ -450,7 +472,10 @@ class _SummaryItem extends StatelessWidget {
             ),
             Text(
               label,
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.8), fontSize: 11),
+              style: TextStyle(
+                color: Colors.white.withOpacity(0.8),
+                fontSize: 11,
+              ),
             ),
           ],
         ),
@@ -569,7 +594,7 @@ class _StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
+        color: color.withOpacity(0.15),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(

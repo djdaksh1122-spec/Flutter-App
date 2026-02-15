@@ -1,0 +1,220 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ============= SECURITY FUNCTIONS =============
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function _userPath() {
+      return /databases/$(database)/documents/employees/$(request.auth.uid);
+    }
+
+    function userExists() {
+      return signedIn() && exists(_userPath());
+    }
+
+    // Safe user accessor - returns empty object if user doesn't exist
+    function getUser() {
+      return userExists() ? get(_userPath()).data : {};
+    }
+
+    function getUserRole() {
+      let userData = getUser();
+      return (userData.role is string) ? userData.role : 'employee';
+    }
+
+    function getUserPerms() {
+      let userData = getUser();
+      return (userData.permissions is list) ? userData.permissions : [];
+    }
+
+    function builtinRolePerms(roleId) {
+      // Bootstrap fallback if roles/{roleId} is missing.
+      return roleId == 'admin'
+        ? ['manage_system']
+        : roleId == 'hr'
+          ? [
+              'view_attendance',
+              'view_attendance_reports',
+              'edit_attendance',
+              'export_attendance',
+              'view_employees',
+              'add_employees',
+              'edit_employees',
+              'remove_employees',
+              'view_sensitive_data',
+              'view_salary',
+              'view_others_salary',
+              'manage_salary'
+            ]
+          : roleId == 'manager'
+            ? [
+                'view_attendance',
+                'view_attendance_reports',
+                'mark_others_attendance',
+                'view_materials',
+                'add_materials',
+                'manage_materials',
+                'remove_materials'
+              ]
+            : roleId == 'employee'
+              ? [
+                  'mark_own_attendance',
+                  'view_attendance'
+                ]
+              : [];
+    }
+
+    function getRolePerms(roleId) {
+      return exists(/databases/$(database)/documents/roles/$(roleId))
+        ? get(/databases/$(database)/documents/roles/$(roleId)).data.permissions
+        : builtinRolePerms(roleId);
+    }
+
+    function hasPerm(p) {
+      // manage_system implies every permission
+      let role = getUserRole();
+      return signedIn() && (
+        role == 'admin'
+        || (p in getRolePerms(role))
+        || (p in getUserPerms())
+      );
+    }
+
+    // ============= PERMISSION SHORTCUTS =============
+    function canViewEmployees() {
+      return hasPerm('view_employees');
+    }
+
+    function canManageEmployees() {
+      return hasPerm('edit_employees') || hasPerm('add_employees') || hasPerm('remove_employees');
+    }
+
+    function canManageRoles() {
+      return hasPerm('manage_roles');
+    }
+
+    // ============= ATTENDANCE HELPERS =============  
+    function canReadAttendanceAll() {
+      return hasPerm('view_attendance_reports')
+        || hasPerm('edit_attendance')
+        || hasPerm('mark_others_attendance');
+    }
+
+    function canReadAttendanceDoc(employeeId) {
+      return signedIn() && (
+        (employeeId == request.auth.uid && hasPerm('view_attendance'))
+        || canReadAttendanceAll()
+      );
+    }
+
+    function isValidAttendanceData() {
+      return request.resource.data.keys().hasAll([
+          'employeeId',
+          'employeeName',
+          'timestamp',
+          'type',
+          'mode',
+          'branch',
+          'syncStatus'
+        ])
+        && request.resource.data.employeeId is string
+        && request.resource.data.employeeName is string
+        && request.resource.data.timestamp is string
+        && request.resource.data.type in ['check_in', 'check_out']
+        && request.resource.data.mode in ['online', 'offline', 'admin']
+        && request.resource.data.branch is string
+        && request.resource.data.syncStatus == 'completed';
+    }
+
+    function canCreateAttendance() {
+      return signedIn()
+        && isValidAttendanceData()
+        && (
+          (request.resource.data.employeeId == request.auth.uid
+            && hasPerm('mark_own_attendance')
+            && request.resource.data.mode in ['online', 'offline'])
+          ||
+          (request.resource.data.employeeId != request.auth.uid
+            && (hasPerm('edit_attendance') || hasPerm('mark_others_attendance'))
+            && request.resource.data.mode == 'admin')
+        );
+    }
+
+    // ============= COLLECTION RULES =============
+    // Public lookup docs for phone/employeeCode -> email/uid.
+    // NOTE: This enables "phone / employee code login"
+    match /login_lookup/{lookupId} {
+      allow get: if true;
+      allow list: if false;
+      allow create, update, delete: if signedIn() && canManageEmployees();
+    }
+
+    match /employees/{employeeId} {
+      // Rule 1: Users can always read their own profile (break circular dependency!)
+      allow get: if signedIn() && employeeId == request.auth.uid;
+      
+      // Rule 2: Only managers/HR can read other employees
+      allow get: if signedIn() && employeeId != request.auth.uid && canViewEmployees();
+      allow list: if signedIn() && canViewEmployees();
+
+      allow create: if signedIn() && canManageEmployees();
+
+      // Admins edit others. Employees can only edit specific fields of their own profile.
+      allow update: if signedIn() && (
+        canManageEmployees()
+        ||
+        (employeeId == request.auth.uid
+          && request.resource.data.diff(resource.data).changedKeys()
+            .hasOnly(['registeredDevices', 'profileImageUrl'])
+        )
+      );
+
+      allow delete: if signedIn() && hasPerm('remove_employees');
+    }
+
+    match /roles/{roleId} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && canManageRoles();
+      allow delete: if signedIn() && canManageRoles() && resource.data.isCustom == true;
+    }
+
+    match /attendance/{attendanceId} {
+      allow get, list: if canReadAttendanceDoc(resource.data.employeeId);
+      allow create: if canCreateAttendance();
+      allow update, delete: if false;
+    }
+
+    match /materials/{materialId} {
+      allow read: if signedIn() && (
+        resource.data.employeeId == request.auth.uid
+        || hasPerm('view_materials')
+        || hasPerm('manage_materials')
+        || hasPerm('add_materials')
+        || hasPerm('remove_materials')
+      );
+      allow create: if signedIn() && (hasPerm('manage_materials') || hasPerm('add_materials'));
+      allow update: if signedIn() && hasPerm('manage_materials');
+      allow delete: if signedIn() && hasPerm('remove_materials');
+    }
+
+    match /salaries/{salaryId} {
+      allow read: if signedIn() && (
+        (resource.data.employeeId == request.auth.uid && hasPerm('view_salary'))
+        || hasPerm('view_others_salary')
+        || hasPerm('manage_salary')
+      );
+      allow create, update: if signedIn() && hasPerm('manage_salary');
+      allow delete: if false;
+    }
+
+    match /devices/{deviceId} {
+      allow create, update: if signedIn()
+        && request.resource.data.employeeId == request.auth.uid
+        && request.resource.data.deviceId == deviceId;
+      allow read: if signedIn() && canViewEmployees();
+      allow delete: if false;
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import 'package:hive/hive.dart';
+import 'role.dart';
 
 part 'employee.g.dart';
 
@@ -241,17 +242,46 @@ class Employee extends HiveObject {
     );
   }
 
-  bool get isAdmin => role == 'admin';
-  bool get isManager => role == 'manager';
-  bool get isHR => role == 'hr';
-  bool get isTopManagement => role == 'admin' || role == 'director' || role == 'ceo';
-  
-  bool get canViewSalary => isAdmin || isHR || (permissions?.contains('view_salary') ?? false);
-  bool get canManageMaterials => isAdmin || isManager || (permissions?.contains('manage_materials') ?? false);
-  bool get canRemoveMaterials => isAdmin;
-  bool get canAddAttendance => isAdmin || isHR;
-  bool get canManageEmployees => isAdmin || isHR || isTopManagement;
-  bool get canEditCredentials => isAdmin || isHR;
+  bool hasPermission(String permission) {
+    final perms = permissions ?? const <String>[];
+
+    // System-level permission implies full access.
+    if (perms.contains(AppPermissions.manageSystem)) return true;
+
+    return perms.contains(permission);
+  }
+
+  /// "Admin" here means system-level privileges, not a role name.
+  bool get isAdmin => hasPermission(AppPermissions.manageSystem);
+
+  bool get canViewSalary =>
+      isAdmin ||
+      hasPermission(AppPermissions.viewSalary) ||
+      hasPermission(AppPermissions.viewOthersSalary) ||
+      hasPermission(AppPermissions.manageSalary);
+
+  bool get canManageMaterials =>
+      isAdmin ||
+      hasPermission(AppPermissions.manageMaterials) ||
+      hasPermission(AppPermissions.addMaterials) ||
+      hasPermission(AppPermissions.removeMaterials);
+
+  bool get canRemoveMaterials =>
+      isAdmin || hasPermission(AppPermissions.removeMaterials);
+
+  bool get canAddAttendance =>
+      isAdmin ||
+      hasPermission(AppPermissions.editAttendance) ||
+      hasPermission(AppPermissions.markOthersAttendance);
+
+  bool get canManageEmployees =>
+      isAdmin ||
+      hasPermission(AppPermissions.addEmployees) ||
+      hasPermission(AppPermissions.editEmployees) ||
+      hasPermission(AppPermissions.removeEmployees);
+
+  bool get canEditCredentials =>
+      isAdmin || hasPermission(AppPermissions.editEmployees);
   
   String get initials {
     final parts = name.split(' ');

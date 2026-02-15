@@ -1,29 +1,44 @@
 import 'package:hive_flutter/hive_flutter.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import '../models/employee.dart';
 import '../models/attendance.dart';
+import '../models/role.dart';
+import '../utils/constants.dart';
 
 class LocalDatabaseService {
   static const String employeesBoxName = 'employees';
   static const String attendanceBoxName = 'attendance';
   static const String settingsBoxName = 'settings';
+  static const String rolesBoxName = 'roles';
 
   Box<Employee>? _employeeBox;
   Box<Attendance>? _attendanceBox;
   Box<dynamic>? _settingsBox;
+  Box<AppRole>? _rolesBox;
 
   Future<void> initialize() async {
-    await Hive.initFlutter();
-    
+    if (kIsWeb) {
+      await Hive.initFlutter();
+    } else {
+      final appSupportDir = await getApplicationSupportDirectory();
+      Hive.init(appSupportDir.path);
+    }
+
     if (!Hive.isAdapterRegistered(0)) {
       Hive.registerAdapter(EmployeeAdapter());
     }
     if (!Hive.isAdapterRegistered(1)) {
       Hive.registerAdapter(AttendanceAdapter());
     }
+    if (!Hive.isAdapterRegistered(3)) {
+      Hive.registerAdapter(AppRoleAdapter());
+    }
 
     _employeeBox = await Hive.openBox<Employee>(employeesBoxName);
     _attendanceBox = await Hive.openBox<Attendance>(attendanceBoxName);
     _settingsBox = await Hive.openBox(settingsBoxName);
+    _rolesBox = await Hive.openBox<AppRole>(rolesBoxName);
   }
 
   Future<void> saveEmployee(Employee employee) async {
@@ -48,14 +63,27 @@ class LocalDatabaseService {
 
   List<Attendance> getEmployeeAttendance(String employeeId) {
     return _attendanceBox?.values
-        .where((a) => a.employeeId == employeeId)
-        .toList() ?? [];
+            .where((a) => a.employeeId == employeeId)
+            .toList() ??
+        [];
   }
 
   List<Attendance> getPendingAttendance() {
     return _attendanceBox?.values
-        .where((a) => a.syncStatus == 'pending')
-        .toList() ?? [];
+            .where((a) => a.syncStatus == AppConstants.syncPending)
+            .toList() ??
+        [];
+  }
+
+  List<Attendance> getEmployeePendingAttendance(String employeeId) {
+    return _attendanceBox?.values
+            .where(
+              (a) =>
+                  a.employeeId == employeeId &&
+                  a.syncStatus == AppConstants.syncPending,
+            )
+            .toList() ??
+        [];
   }
 
   Future<void> updateAttendanceSyncStatus(String id, String status) async {
@@ -93,18 +121,39 @@ class LocalDatabaseService {
     final now = DateTime.now();
     final todayStart = DateTime(now.year, now.month, now.day);
     final todayEnd = todayStart.add(const Duration(days: 1));
-    
+
     return _attendanceBox?.values
-        .where((a) => 
-          a.employeeId == employeeId &&
-          a.timestamp.isAfter(todayStart) &&
-          a.timestamp.isBefore(todayEnd))
-        .toList() ?? [];
+            .where(
+              (a) =>
+                  a.employeeId == employeeId &&
+                  a.timestamp.isAfter(todayStart) &&
+                  a.timestamp.isBefore(todayEnd),
+            )
+            .toList() ??
+        [];
+  }
+
+  // Role management methods
+  Future<void> saveRole(AppRole role) async {
+    await _rolesBox?.put(role.id, role);
+  }
+
+  AppRole? getRole(String id) {
+    return _rolesBox?.get(id);
+  }
+
+  List<AppRole> getAllRoles() {
+    return _rolesBox?.values.toList() ?? [];
+  }
+
+  Future<void> deleteRole(String id) async {
+    await _rolesBox?.delete(id);
   }
 
   Future<void> clearAll() async {
     await _employeeBox?.clear();
     await _attendanceBox?.clear();
     await _settingsBox?.clear();
+    await _rolesBox?.clear();
   }
 }

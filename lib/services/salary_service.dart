@@ -86,7 +86,27 @@ class SalaryService extends ChangeNotifier {
       double netSalary = basicSalary - deductions + bonus;
       if (netSalary < 0) netSalary = 0;
 
-      final salaryId = const Uuid().v4();
+      // Check if a salary for this employee & period already exists.
+      // If it does, overwrite that document instead of creating a new one.
+      final existingSnapshot = await _firestore
+          .collection('salaries')
+          .where('employeeId', isEqualTo: employeeId)
+          .where('month', isEqualTo: month)
+          .where('year', isEqualTo: year)
+          .limit(1)
+          .get();
+
+      String salaryId;
+      String status = 'draft';
+
+      if (existingSnapshot.docs.isNotEmpty) {
+        final existingDoc = existingSnapshot.docs.first;
+        salaryId = existingDoc.id;
+        status = (existingDoc.data()['status'] as String?) ?? 'draft';
+      } else {
+        salaryId = const Uuid().v4();
+      }
+
       final salary = Salary(
         id: salaryId,
         employeeId: employeeId,
@@ -101,7 +121,7 @@ class SalaryService extends ChangeNotifier {
         deductions: deductions,
         bonus: bonus,
         netSalary: netSalary,
-        status: 'draft',
+        status: status,
         generatedAt: DateTime.now(),
       );
 
