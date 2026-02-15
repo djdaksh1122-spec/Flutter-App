@@ -1148,6 +1148,7 @@ class _EditEmployeeScreenState extends State<EditEmployeeScreen> {
   late TextEditingController _salaryController;
   late TextEditingController _addressController;
   late String _role;
+  String? _gender;
 
   @override
   void initState() {

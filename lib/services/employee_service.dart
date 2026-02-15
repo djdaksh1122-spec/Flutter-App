@@ -2,14 +2,12 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:uuid/uuid.dart';
 import '../models/employee.dart';
 
 class EmployeeService extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   static const String _secondaryAppName = 'employee_creator_secondary';
-  FirebaseApp? _secondaryApp;
   FirebaseAuth? _secondaryAuth;
 
   bool _isLoading = false;
@@ -34,20 +32,18 @@ class EmployeeService extends ChangeNotifier {
     if (_secondaryAuth != null) return _secondaryAuth!;
 
     // Reuse existing secondary app if it was already initialized.
-    for (final app in Firebase.apps) {
-      if (app.name == _secondaryAppName) {
-        _secondaryApp = app;
-        _secondaryAuth = FirebaseAuth.instanceFor(app: app);
+    for (final existingApp in Firebase.apps) {
+      if (existingApp.name == _secondaryAppName) {
+        _secondaryAuth = FirebaseAuth.instanceFor(app: existingApp);
         return _secondaryAuth!;
       }
     }
 
-    final app = await Firebase.initializeApp(
+    final newApp = await Firebase.initializeApp(
       name: _secondaryAppName,
       options: Firebase.app().options,
     );
-    _secondaryApp = app;
-    _secondaryAuth = FirebaseAuth.instanceFor(app: app);
+    _secondaryAuth = FirebaseAuth.instanceFor(app: newApp);
     return _secondaryAuth!;
   }
 
