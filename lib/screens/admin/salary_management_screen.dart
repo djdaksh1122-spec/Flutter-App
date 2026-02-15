@@ -381,9 +381,9 @@ class _SalaryManagementScreenState extends State<SalaryManagementScreen> {
     try {
       final data = {
         'report_date': DateTime.now().toIso8601String(),
-        'period': '${_selectedMonth}/$_selectedYear',
+        'period': '$_selectedMonth/$_selectedYear',
         'total_employees': _salaries.length,
-        'total_payable': _salaries.fold<double>(0, (sum, s) => sum + s.netSalary),
+        'total_payable': _salaries.fold<double>(0, (total, s) => total + s.netSalary),
         'salaries': _salaries.map((s) => s.toJson()).toList(),
       };
 
@@ -430,7 +430,7 @@ class _SalarySummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totalPayable = salaries.fold<double>(0, (sum, s) => sum + s.netSalary);
+    final totalPayable = salaries.fold<double>(0, (total, s) => total + s.netSalary);
     final approved = salaries.where((s) => s.status == 'approved').length;
     final paid = salaries.where((s) => s.status == 'paid').length;
 

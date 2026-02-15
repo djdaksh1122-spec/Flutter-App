@@ -1108,7 +1108,9 @@ class _AddEmployeeScreenState extends State<AddEmployeeScreen> {
             backgroundColor: AppConstants.successColor,
           ),
         );
-        Navigator.pop(context);
+        if (mounted) {
+          Navigator.pop(context);
+        }
       }
     } else {
       if (mounted) {
